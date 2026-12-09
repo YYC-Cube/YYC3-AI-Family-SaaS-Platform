@@ -26,7 +26,7 @@
     "db:migrate": "node scripts/db-migrate.mjs",
     "db:up": "docker compose -f docker-compose.dev.yml up -d",
     "db:down": "docker compose -f docker-compose.dev.yml down -v",
-    "test:integration": "cross-env RUN_INTEGRATION=1 vitest run --project integration",
+    "test:integration": "RUN_INTEGRATION=1 vitest run test/integration",
     "test:all": "vitest run",
     "db:seed": "node scripts/db-seed.mjs"
   },
