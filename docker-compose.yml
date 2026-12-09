@@ -45,7 +45,8 @@ services:
       DATABASE_URL: postgresql://yyc3_app:yyc3_app_dev_only@postgres:5432/yyc3_platform
       REDIS_URL: redis://redis:6379
       INTERNAL_SECRET: local-internal-secret
-    ports: ["8787:8787"]
+    # api 不对外（入口只有 gateway）；宿主调试口漂移到 18787（8787 常被其他项目占用）
+    ports: ["18787:8787"]
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -54,6 +55,19 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # 发布 worker（H-7 队列消费 + H-2 端到端链路成员）
+  worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args: { APP_ENTRY: "apps/workers/publish-worker/src/main.ts" }
+    environment:
+      DATABASE_URL: postgresql://yyc3_app:yyc3_app_dev_only@postgres:5432/yyc3_platform
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
 
   gateway:
     build:
