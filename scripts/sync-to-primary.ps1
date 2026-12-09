@@ -6,13 +6,16 @@
   排除 node_modules / .openapi / *.tsbuildinfo / .git / *.log / .DS_Store。
   实现：本地 tar → scp → 上传解包脚本 → ssh 执行（不把路径拼进 ssh 命令行，
   因为 PowerShell 到 ssh 的参数转义会静默丢字符，已踩坑）。
+  注：仓库已于 2026-12-10 git 化（github.com/YYC-Cube/YYC3-AI-Family-SaaS-Platform），
+  同步方式升级为 git pull；本脚本保留仅作应急通道。
 .EXAMPLE
   pwsh -File scripts/sync-to-primary.ps1
   pwsh -File scripts/sync-to-primary.ps1 -DryRun
 #>
 param(
   [string]$Remote = "yyc3-22",
-  [string]$RemotePath = "/Users/yanyu/YY-Cube/personal/YYC3-AI-Family-SaaS-Platform",
+  # 2026-12-10 修正：原值 "/Users/yanyu/YY-Cube/..." 少写一个 C，导致 v2/v3 同步落到拼错路径（见 docs/10-附录/06-会话压缩与交接.md §6）
+  [string]$RemotePath = "/Users/yanyu/YYC-Cube/personal/YYC3-AI-Family-SaaS-Platform",
   [switch]$DryRun
 )
 
