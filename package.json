@@ -35,7 +35,7 @@
     "prisma": "^6.19.3",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "vitest": "^3.2.7"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^7.3.4",
@@ -50,6 +50,10 @@
     "onlyBuiltDependencies": [
       "esbuild",
       "prisma"
-    ]
+    ],
+    "overrides": {
+      "tinypool": ">=2.1.2",
+      "effect": ">=3.22.1 <4"
+    }
   }
 }
