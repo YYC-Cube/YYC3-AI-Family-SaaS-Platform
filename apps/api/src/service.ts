@@ -6,6 +6,7 @@ import {
   dailyPublishLimit,
   type AccountLock,
   type IdempotencyGuard,
+  type PublishQueue,
   type QuotaRegistry
 } from "@yyc3/publish-core";
 import type { TenantContext } from "@yyc3/tenant-context";
@@ -32,6 +33,7 @@ export interface PublishServiceDeps {
   quota: QuotaRegistry;
   lock: AccountLock;
   idempotency?: IdempotencyGuard;
+  queue?: PublishQueue;
   now?: () => Date;
 }
 
@@ -61,6 +63,7 @@ export class PublishService {
         const taskIds: string[] = [];
         const quotaPrecheck: Array<{ platform: Platform; remaining_today: number; reset_at: string }> = [];
         const deferred: string[] = [];
+        const enqueued: Array<{ taskId: string; platform: Platform }> = [];
 
         await this.deps.repo.withTx(ctx.tenantId, async (tx) => {
           for (const target of req.targets) {
@@ -104,8 +107,20 @@ export class PublishService {
               publishedAt: null
             });
             taskIds.push(taskId);
+            enqueued.push({ taskId, platform: target.platform as Platform });
           }
         });
+
+        // 事务提交成功后投递队列（冻结移交项 H-7）。fire-and-forget：入队失败不回滚
+        // 业务（任务已在 outbox，可由运维重放），队列不可用时静默降级为骨架期行为；
+        // 响应契约零改动（不新增字段）。
+        if (this.deps.queue) {
+          for (const { taskId, platform } of enqueued) {
+            void this.deps.queue
+              .enqueue({ taskId, tenantId: ctx.tenantId, platform, attempt: 0 })
+              .catch(() => {});
+          }
+        }
 
         return {
           task_ids: taskIds,

@@ -7,4 +7,5 @@ export * from "./tenant-tx";
 export * from "./prisma-repository";
 export * from "./redis-lock";
 export * from "./factory";
+export * from "./queue";
 export * from "./protocol-policy";
