@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+coverage/
+.openapi/
+refs-report.md
+.DS_Store
+/docs/YYC3-Family-AI-Agent/
+/docs/YYC3-团队通用-标准规范/

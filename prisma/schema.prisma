@@ -1,0 +1,122 @@
+// YYC³ AI Family Agent · 数据模型（真相源：docs/01-架构/08-data-architecture.md）
+// 约定：所有时间列 TIMESTAMPTZ；所有枚举 VARCHAR+CHECK（不建原生 ENUM）；主键 UUID。
+// RLS 不在 schema 中声明，由 db/migrations/*.sql 显式创建（FORCE ROW LEVEL SECURITY）。
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id        String   @id @db.Uuid
+  slug      String   @unique
+  plan      String   @db.VarChar(16) // free | pro | enterprise（CHECK 见迁移 SQL）
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  members   TenantMember[]
+
+  @@map("tenants")
+}
+
+model TenantMember {
+  tenantId  String   @map("tenant_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  role      String   @db.VarChar(16) // owner | admin | operator | viewer
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+
+  @@id([tenantId, userId])
+  @@index([userId])
+  @@map("tenant_members")
+}
+
+model SocialAccount {
+  id                   String    @id @db.Uuid
+  tenantId             String    @map("tenant_id") @db.Uuid
+  platform             String    @db.VarChar(16) // tiktok | youtube | instagram
+  displayName          String    @map("display_name") @db.VarChar(120)
+  groupName            String?   @map("group_name") @db.VarChar(16) // core | growth | matrix
+  status               String    @db.VarChar(32) // active | expired | revoked | reauthorization_required | disabled
+  appReviewPassed      Boolean   @default(false) @map("app_review_passed")
+  scopeSnapshot        String[]  @default([]) @map("scope_snapshot")
+  accessTokenEnc       String?   @map("access_token_enc") @db.Text
+  refreshTokenEnc      String?   @map("refresh_token_enc") @db.Text
+  tokenVersion         Int       @default(1) @map("token_version")
+  tokenExpiresAt       DateTime? @map("token_expires_at") @db.Timestamptz
+  proxyRegion          String?   @map("proxy_region") @db.VarChar(32)
+  timezone             String?   @db.VarChar(64)
+  fingerprintHash      String?   @map("fingerprint_hash") @db.VarChar(128)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([tenantId, platform])
+  @@index([tenantId, status])
+  @@map("social_accounts")
+}
+
+model PublishTask {
+  id              String    @id @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  accountId       String    @map("account_id") @db.Uuid
+  platform        String    @db.VarChar(16)
+  status          String    @db.VarChar(16) // pending|processing|published|failed|cancelled
+  stage           String    @db.VarChar(24) // created|queued|initializing|polling|poll_timeout|inbox_draft
+  platformRef     String?   @map("platform_ref") @db.VarChar(160)
+  platformPostId  String?   @map("platform_post_id") @db.VarChar(160)
+  pollAttempts    Int       @default(0) @map("poll_attempts")
+  failCode        String?   @map("fail_code") @db.VarChar(48)
+  retryable       Boolean   @default(false)
+  idempotencyKey  String    @map("idempotency_key") @db.VarChar(200)
+  contentHash     String    @map("content_hash") @db.VarChar(64)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, accountId, createdAt])
+  @@index([tenantId, status])
+  @@map("publish_tasks")
+}
+
+model OutboxEvent {
+  id          String    @id @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  aggregateId String    @map("aggregate_id") @db.VarChar(64)
+  type        String    @db.VarChar(64)
+  payload     Json
+  publishedAt DateTime? @map("published_at") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([tenantId, createdAt])
+  @@index([publishedAt])
+  @@map("outbox_events")
+}
+
+model IdempotencyRecord {
+  id          String   @id @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  key         String   @db.VarChar(200)
+  requestHash String   @map("request_hash") @db.VarChar(64)
+  response    Json
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([tenantId, key])
+  @@map("idempotency_records")
+}
+
+model PlatformQuotaEntry {
+  id            String   @id @db.Uuid
+  platform      String   @db.VarChar(16)
+  quotaKey      String   @map("quota_key") @db.VarChar(64)
+  limitValue    Int      @map("limit_value")
+  unit          String   @db.VarChar(24)
+  sourceUrl     String   @map("source_url") @db.Text
+  verifiedAt    DateTime @map("verified_at") @db.Timestamptz
+  effectiveFrom DateTime @default(now()) @map("effective_from") @db.Timestamptz
+  effectiveTo   DateTime? @map("effective_to") @db.Timestamptz
+
+  @@unique([platform, quotaKey, effectiveFrom])
+  @@map("platform_quota_registry")
+}

@@ -1,0 +1,36 @@
+# 本机（yyc3-66 测试设备）开发依赖栈
+# 仅用于开发与集成测试，不承载任何生产数据。
+# 启动：docker compose -f docker-compose.dev.yml up -d
+# 关闭：docker compose -f docker-compose.dev.yml down -v
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: yyc3-platform-pg
+    environment:
+      POSTGRES_USER: yyc3
+      POSTGRES_PASSWORD: yyc3_dev_only
+      POSTGRES_DB: yyc3_platform
+      # RLS 依赖 current_setting('app.tenant_id')，无需额外扩展
+    ports:
+      - "55432:5432"
+    command: >
+      postgres
+      -c log_statement=none
+      -c max_connections=100
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U yyc3 -d yyc3_platform"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    container_name: yyc3-platform-redis
+    command: ["redis-server", "--appendonly", "no", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "56379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20

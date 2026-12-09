@@ -1,0 +1,32 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "noEmit": true,
+    "paths": {
+      "@yyc3/contracts": [
+        "packages/contracts/src/index.ts"
+      ],
+      "@yyc3/tenant-context": [
+        "packages/tenant-context/src/index.ts"
+      ],
+      "@yyc3/publish-core": [
+        "packages/publish-core/src/index.ts"
+      ],
+      "@yyc3/platform-adapters": [
+        "packages/platform-adapters/src/index.ts"
+      ],
+      "@yyc3/signal-engine": [
+        "packages/signal-engine/src/index.ts"
+      ],
+      "@yyc3/observability": [
+        "packages/observability/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "packages/*/src/**/*.ts",
+    "apps/**/*.ts",
+    "scripts/*.ts"
+  ]
+}

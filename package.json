@@ -1,0 +1,53 @@
+{
+  "name": "yyc3-ai-family-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.27.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc -b --pretty false",
+    "lint": "node scripts/lint-rules.mjs",
+    "test:unit": "vitest run --project unit",
+    "test:contract": "vitest run --project contract",
+    "test": "vitest run",
+    "openapi:build": "tsx scripts/gen-openapi.ts",
+    "verify:tenant": "node scripts/verify-tenant.mjs",
+    "check:docs": "node scripts/check-docs.mjs --struct",
+    "check:refs": "node scripts/check-docs.mjs --refs",
+    "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm openapi:build && pnpm verify:tenant",
+    "build": "tsc -b --pretty false",
+    "check:links": "node scripts/check-links.mjs",
+    "verify:docs": "node scripts/check-docs.mjs && node scripts/check-links.mjs",
+    "verify:all": "pnpm verify && pnpm verify:docs",
+    "db:generate": "prisma generate",
+    "db:migrate": "node scripts/db-migrate.mjs",
+    "db:up": "docker compose -f docker-compose.dev.yml up -d",
+    "db:down": "docker compose -f docker-compose.dev.yml down -v",
+    "test:integration": "cross-env RUN_INTEGRATION=1 vitest run --project integration",
+    "test:all": "vitest run",
+    "db:seed": "node scripts/db-seed.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "prisma": "^6.19.3",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  },
+  "dependencies": {
+    "@asteasolutions/zod-to-openapi": "^7.3.4",
+    "@prisma/client": "^6.19.3",
+    "fastify": "^5.12.8",
+    "ioredis": "^5.11.1",
+    "jose": "^5.10.0",
+    "zod": "^3.25.76"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

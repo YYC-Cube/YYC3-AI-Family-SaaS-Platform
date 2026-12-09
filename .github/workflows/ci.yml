@@ -1,0 +1,78 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # 对应 docs/02-开发/13-engineering-standards.md §4.2 的 CI 阶段
+      - name: typecheck
+        run: pnpm typecheck
+      - name: arch rules (docs/01-架构/04 §3.2)
+        run: pnpm lint
+      - name: unit + contract + closure assertions
+        run: pnpm test
+      - name: openapi build (G-2 产物)
+        run: pnpm openapi:build
+      - name: tenant isolation (docs/00 §3.1)
+        run: pnpm verify:tenant
+      # U-10 关闭：文档门禁已迁到 Node，不再依赖 Windows/pwsh
+      - name: docs gates (structure + cross-reference)
+        run: pnpm verify:docs
+
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: yyc3
+          POSTGRES_PASSWORD: yyc3_dev_only
+          POSTGRES_DB: yyc3_platform
+        ports: ["55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U yyc3 -d yyc3_platform"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["56379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: prisma generate + migrate + seed
+        env:
+          DATABASE_URL: postgresql://yyc3:yyc3_dev_only@127.0.0.1:55432/yyc3_platform
+        run: |
+          pnpm db:generate
+          pnpm db:migrate
+          pnpm db:seed
+      - name: integration tests (RLS + Redis lock + e2e)
+        env:
+          RUN_INTEGRATION: "1"
+          MIGRATE_DATABASE_URL: postgresql://yyc3:yyc3_dev_only@127.0.0.1:55432/yyc3_platform
+          DATABASE_URL: postgresql://yyc3_app:yyc3_app_dev_only@127.0.0.1:55432/yyc3_platform
+          REDIS_URL: redis://127.0.0.1:56379
+        run: pnpm test
