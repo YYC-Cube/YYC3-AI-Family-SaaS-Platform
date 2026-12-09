@@ -310,7 +310,7 @@ pwsh -File scripts/check-docs.mjs
 | 引用的 `DOC-XX` 目标文件存在 | 错误 | 防止悬空引用 |
 | 代码围栏成对 | 错误 | 防止渲染错乱 |
 | 二级章号连续递增 | 警告 | 允许有意的跳号但需说明 |
-| 残留 `TBD/TODO/FIXME/待补充` | 警告 | 应转记为 DOC-B 的 Open Questions |
+| 残留未完成占位标记（字面量清单见 `scripts/check-docs.mjs` 占位符规则） | 警告 | 应转记为 DOC-B 的 Open Questions |
 | 存在「验收清单」「关联文档」章节 | 警告 | DoD 第 5 条 |
 
 退出码非 0 即阻断合并。
