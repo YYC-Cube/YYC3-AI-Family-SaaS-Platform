@@ -9,7 +9,17 @@ coverage/
 refs-report.md
 .DS_Store
 /docs/YYC3-Family-AI-Agent/
-/docs/YYC3-团队通用-标准规范/
+# SSOT 红线：规范实质副本不入库；白名单仅放行指针存根（2026-12-10 迁移）
+/docs/YYC3-团队通用-标准规范/*
+!/docs/YYC3-团队通用-标准规范/README.md
+!/docs/YYC3-团队通用-标准规范/YYC3-标准规范-体系索引.md
+!/docs/YYC3-团队通用-标准规范/YYC3-团队通用-标规文档/
+/docs/YYC3-团队通用-标准规范/YYC3-团队通用-标规文档/*
+!/docs/YYC3-团队通用-标准规范/YYC3-团队通用-标规文档/YYC3-团队核心-五维驱动.md
+!/docs/YYC3-团队通用-标准规范/YYC3-团队通用-标规文档/YYC3-团队规范-文档质量.md
+!/docs/YYC3-团队通用-标准规范/YYC3-团队通用-文化标识/
+/docs/YYC3-团队通用-标准规范/YYC3-团队通用-文化标识/*
+!/docs/YYC3-团队通用-标准规范/YYC3-团队通用-文化标识/YYC3-团队通用-标头标尾.md
 .mimosa/
 .v2c/
 .video_agent/
