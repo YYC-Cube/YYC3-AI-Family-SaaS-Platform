@@ -193,4 +193,22 @@ suite("PostgreSQL RLS 与 Prisma 仓储（docs/08 §3、docs/14 §4.2）", () =>
     const fromB = await repo.findById(tenantB, taskId);
     expect(fromB).toBeNull();
   });
+
+  it("租户解析函数（迁移 0002）：应用角色在 RLS 下经 resolve_tenant_id 命中成员租户", async () => {
+    // 直接查表被 RLS 拒绝：tenant_members 策略在无 app.tenant_id 时以 22P02 报错
+    // （current_setting 返回空串转 uuid 失败），而非静默空集 —— 同样阻断直查。
+    await expect(app.tenantMember.findMany({ where: { userId: userA } })).rejects.toThrow();
+    // SECURITY DEFINER 函数是唯一受控出口
+    const rows = await app.$queryRawUnsafe<Array<{ resolve_tenant_id: string | null }>>(
+      "SELECT resolve_tenant_id($1::uuid)",
+      userA
+    );
+    expect(rows[0]?.resolve_tenant_id).toBe(tenantA);
+    // 未注册用户 → null（不抛错）
+    const missing = await app.$queryRawUnsafe<Array<{ resolve_tenant_id: string | null }>>(
+      "SELECT resolve_tenant_id($1::uuid)",
+      randomUUID()
+    );
+    expect(missing[0]?.resolve_tenant_id).toBeNull();
+  });
 });

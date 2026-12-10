@@ -51,6 +51,7 @@ export interface PrismaLike extends TenantTxRunner {
     create(args: unknown): Promise<{ id: string }>;
     findMany(args: unknown): Promise<Array<{ id: string; tenantId: string; aggregateId: string; type: string; payload: unknown; publishedAt: Date | null }>>;
   };
+  $queryRawUnsafe<T>(sql: string, ...values: unknown[]): Promise<T>;
 }
 
 interface TxScoped {
@@ -84,7 +85,9 @@ export class PrismaPublishRepository implements PublishRepository {
       countPublishesInWindow: (tenantId, accountId, platform, sinceIso) =>
         self.countPublishesInWindowOn(tx, tenantId, accountId, platform, sinceIso),
       appendOutbox: (tenantId, event) => self.appendOutboxOn(tx, tenantId, event),
-      listOutbox: (tenantId) => self.listOutboxOn(tx, tenantId)
+      listOutbox: (tenantId) => self.listOutboxOn(tx, tenantId),
+      // 解析发生在租户上下文建立之前，事务内委托外部实现（不触碰 scoped RLS 客户端）
+      findTenantIdByUserId: (userId) => self.findTenantIdByUserId(userId)
     };
   }
 
@@ -115,6 +118,21 @@ export class PrismaPublishRepository implements PublishRepository {
 
   async listOutbox(tenantId: string) {
     return this.withTx(tenantId, (tx) => tx.listOutbox(tenantId));
+  }
+
+  /**
+   * 按 userId 解析权威租户（DOC-07 §1.2）。
+   * tenant_members 处于 FORCE RLS，而解析发生在租户上下文建立之前 —— 应用角色
+   * 直接查表会被默认拒绝（实证）。走迁移 0002 的 SECURITY DEFINER 函数
+   * resolve_tenant_id（唯一受控出口，参数化绑定），表级 RLS 红线不动。
+   * 非 UUID 输入由 PG 抛错 → 调用方（gateway）fail closed。
+   */
+  async findTenantIdByUserId(userId: string): Promise<string | null> {
+    const rows = await this.prisma.$queryRawUnsafe<Array<{ resolve_tenant_id: string | null }>>(
+      "SELECT resolve_tenant_id($1::uuid)",
+      userId
+    );
+    return rows[0]?.resolve_tenant_id ?? null;
   }
 
   // ---- 事务内实现（必须是唯一的写库入口）

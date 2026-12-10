@@ -47,15 +47,26 @@ export interface PublishRepository {
   countPublishesInWindow(tenantId: string, accountId: string, platform: Platform, sinceIso: string): Promise<number>;
   appendOutbox(tenantId: string, event: OutboxEvent): Promise<void>;
   listOutbox(tenantId: string): Promise<OutboxEvent[]>;
+  /**
+   * 按 userId 解析权威租户（gateway 鉴权用，DOC-07 §1.2）。
+   * 发生在租户上下文建立**之前**，属跨租户查询，不走 RLS 事务（tenant_members 无 RLS）。
+   */
+  findTenantIdByUserId(userId: string): Promise<string | null>;
 }
 
 export class InMemoryPublishRepository implements PublishRepository {
   private tasks = new Map<string, PublishTaskRecord>();
   private outbox: OutboxEvent[] = [];
+  /** userId → tenantId；骨架期测试/演示可注入 */
+  readonly tenantMembers = new Map<string, string>();
 
   async withTx<T>(tenantId: string, fn: (tx: PublishRepository) => Promise<T>): Promise<T> {
     assertTenantMatch(tenantId, tenantId); // 签名一致性检查，防止调用方漏传租户
     return fn(this);
+  }
+
+  async findTenantIdByUserId(userId: string): Promise<string | null> {
+    return this.tenantMembers.get(userId) ?? null;
   }
 
   async findByIdempotencyKey(tenantId: string, key: string) {
