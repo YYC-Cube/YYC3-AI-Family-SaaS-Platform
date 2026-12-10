@@ -78,6 +78,30 @@ export function buildApiServer(opts: ApiServerOptions) {
   app.get("/api/v1/healthz", async () => ({ code: "OK", data: { status: "up" } }));
 
   /**
+   * internal.tenants.verify（契约 routes.ts:114，本实现补齐欠账）：
+   * gateway 在租户上下文建立前，凭 internalSecret 调用本端点把 userId 解析为权威租户
+   * （DOC-07 §1.2：生产必须查 tenant_members，禁止 demo 全映射）。
+   * 未命中返回 verified:false（不泄露存在性差异，语义与 404 一致）。
+   */
+  app.post("/api/v1/internal/tenants/verify", async (req, reply) => {
+    if (req.headers["x-internal-secret"] !== opts.internalSecret) {
+      return reply
+        .status(401)
+        .send({ code: "AUTH_UNAUTHORIZED", message: "internal secret 校验失败", retryable: false });
+    }
+    const body = req.body as { user_id?: unknown } | null;
+    const userId = body?.user_id;
+    if (typeof userId !== "string" || userId.length === 0) {
+      throw new AppError("VALIDATION_FAILED", "user_id 必填", false);
+    }
+    const tenantId = await opts.repo.findTenantIdByUserId(userId);
+    return {
+      code: "OK",
+      data: tenantId ? { verified: true, tenant_id: tenantId } : { verified: false }
+    };
+  });
+
+  /**
    * Prometheus 抓取端点（docs/06-运维/11-devops-observability.md §7）。
    * 刻意放在 /api/v1 之外：不进租户路由、不进限流，由内网抓取。
    */

@@ -83,3 +83,67 @@ describe("HTTP 契约形状（docs/07 §1.3、§3.1）", () => {
     expect(res.json().code).toBe("RESOURCE_NOT_FOUND");
   });
 });
+
+describe("internal.tenants.verify（gateway 租户解析，DOC-07 §1.2）", () => {
+  function buildAppWithMember() {
+    const repo = new InMemoryPublishRepository();
+    repo.tenantMembers.set("user-known", "11111111-1111-4111-8111-111111111111");
+    const service = new PublishService({
+      repo,
+      quota: new StaticQuotaRegistry(),
+      lock: new InMemoryAccountLock()
+    });
+    return buildApiServer({ service, repo, internalSecret: "s", devTenantContext: ctx });
+  }
+
+  it("正确 internalSecret + 已注册 userId → verified:true + tenant_id", async () => {
+    const app = buildAppWithMember();
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/v1/internal/tenants/verify",
+      headers: { "x-internal-secret": "s" },
+      payload: { user_id: "user-known" }
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({
+      verified: true,
+      tenant_id: "11111111-1111-4111-8111-111111111111"
+    });
+  });
+
+  it("正确 secret + 未注册 userId → verified:false（不泄露存在性差异）", async () => {
+    const app = buildAppWithMember();
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/v1/internal/tenants/verify",
+      headers: { "x-internal-secret": "s" },
+      payload: { user_id: "user-unknown" }
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({ verified: false });
+  });
+
+  it("错误 internalSecret → 401", async () => {
+    const app = buildAppWithMember();
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/v1/internal/tenants/verify",
+      headers: { "x-internal-secret": "wrong" },
+      payload: { user_id: "user-known" }
+    });
+    expect(res.statusCode).toBe(401);
+    expect(res.json().code).toBe("AUTH_UNAUTHORIZED");
+  });
+
+  it("缺 user_id → VALIDATION_FAILED", async () => {
+    const app = buildAppWithMember();
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/v1/internal/tenants/verify",
+      headers: { "x-internal-secret": "s" },
+      payload: {}
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().code).toBe("VALIDATION_FAILED");
+  });
+});
