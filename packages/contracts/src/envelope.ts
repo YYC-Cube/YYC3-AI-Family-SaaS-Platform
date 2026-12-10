@@ -15,7 +15,7 @@ export const errorEnvelope = z.object({
   code: z.string(),
   message: z.string(),
   retryable: z.boolean(),
-  details: z.record(z.unknown()).optional(),
+  details: z.record(z.string(), z.unknown()).optional(),
   request_id: z.string().optional(),
   server_time: z.string().optional()
 });

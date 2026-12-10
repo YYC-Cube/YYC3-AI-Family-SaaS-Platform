@@ -41,5 +41,5 @@ export const InternalMetricIngestRequestSchema = z.object({
 export const InternalSignalAnalyzeRequestSchema = z.object({
   tenant_id: z.string(),
   comment_id: z.string(),
-  raw_payload: z.record(z.unknown())
+  raw_payload: z.record(z.string(), z.unknown())
 });
