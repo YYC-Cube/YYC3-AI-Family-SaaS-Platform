@@ -26,7 +26,8 @@ export async function withTenantTx<T>(
 ): Promise<T> {
   assertTenantId(tenantId);
   return prisma.$transaction(async (tx) => {
-    await tx.$executeRawUnsafe(buildSetLocalSql(tenantId));
+    const { sql, values } = buildSetLocalSql(tenantId);
+    await tx.$executeRawUnsafe(sql, ...values);
     return fn(tx);
   });
 }

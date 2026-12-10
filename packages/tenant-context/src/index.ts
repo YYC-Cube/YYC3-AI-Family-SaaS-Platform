@@ -31,12 +31,16 @@ export function assertTenantId(tenantId: string): void {
 }
 
 /**
- * 生成 RLS 会话变量语句。必须与业务查询处于**同一事务**内执行，否则 RLS 静默失效
+ * 生成 RLS 会话变量语句与绑定参数。必须与业务查询处于**同一事务**内执行，否则 RLS 静默失效
  * （docs/14-traceability-closure.md §7 S-1、docs/08-data-architecture.md §3.2）。
+ *
+ * 参数化实现：`SELECT set_config('app.tenant_id', $1, true)` —— set_config 第三参 true
+ * 等价 SET LOCAL（事务作用域，提交/回滚自动还原）；租户值经 $1 绑定，杜绝拼接注入面。
+ * assertTenantId 前置校验保留为纵深防御（防线 1），参数化绑定是防线 2。
  */
-export function buildSetLocalSql(tenantId: string): string {
+export function buildSetLocalSql(tenantId: string): { sql: string; values: string[] } {
   assertTenantId(tenantId);
-  return `SET LOCAL app.tenant_id = '${tenantId}'`;
+  return { sql: "SELECT set_config('app.tenant_id', $1, true)", values: [tenantId] };
 }
 
 export function buildResetSql(): string {
