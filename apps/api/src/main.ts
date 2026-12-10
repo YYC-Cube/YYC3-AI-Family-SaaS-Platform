@@ -13,6 +13,14 @@ import { buildApiServer } from "./server";
 const port = Number(process.env.API_PORT ?? 8787);
 const internalSecret = process.env.INTERNAL_SECRET ?? "dev-internal-secret";
 
+// Webhook 平台密钥（DOC-07 §2.8 · H-8）：未配置的平台 fail closed（回调一律 401）
+const webhookSecrets = {
+  tiktok: process.env.WEBHOOK_SECRET_TIKTOK,
+  youtube: process.env.WEBHOOK_SECRET_YOUTUBE,
+  instagram: process.env.WEBHOOK_SECRET_INSTAGRAM,
+  payments: process.env.WEBHOOK_SECRET_PAYMENTS
+};
+
 // 后端选择（docs/10-附录/06-会话压缩与交接.md T0-1/T0-2）：
 //   有 DATABASE_URL + REDIS_URL → Prisma + Redis + BullMQ 队列（H-7）；
 //   否则退回内存实现（骨架期行为不变）
@@ -41,7 +49,8 @@ const app = buildApiServer({
     userId: "22222222-2222-4222-8222-222222222222",
     roles: ["owner"],
     requestId: "dev"
-  }
+  },
+  webhookSecrets
 });
 
 const shutdown = async () => {

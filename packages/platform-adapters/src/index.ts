@@ -2,6 +2,7 @@ import type { Platform } from "@yyc3/contracts";
 import { classifyError, type ClassifiedError, type PlatformErrorInput } from "./classify";
 
 export * from "./classify";
+export * from "./webhook-signature";
 
 export interface CreatorInfo {
   creatorId: string;

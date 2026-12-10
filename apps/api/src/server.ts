@@ -1,7 +1,12 @@
 import Fastify from "fastify";
-import { CreatePublishTaskRequestSchema, ERROR_HTTP_STATUS } from "@yyc3/contracts";
+import { CreatePublishTaskRequestSchema, ERROR_HTTP_STATUS, type Platform } from "@yyc3/contracts";
 import { METRIC_NAMES, metrics as globalMetrics, type MetricsRegistry } from "@yyc3/observability";
 import { TenantContextError, verifyTenantContext, type TenantContext } from "@yyc3/tenant-context";
+import {
+  InMemoryWebhookReplayCache,
+  verifyWebhookSignature,
+  type WebhookReplayCache
+} from "@yyc3/platform-adapters";
 import { AppError, PublishService } from "./service";
 import type { PublishRepository } from "@yyc3/publish-core";
 
@@ -13,10 +18,33 @@ export interface ApiServerOptions {
   devTenantContext?: TenantContext;
   /** 指标注册表（默认进程内单例；测试可注入隔离实例） */
   metrics?: MetricsRegistry;
+  /**
+   * Webhook 平台密钥（DOC-07 §2.8）。未配置的平台 fail closed（一律 401）。
+   * 由 main 从环境变量注入（WEBHOOK_SECRET_TIKTOK / _YOUTUBE / _INSTAGRAM /
+   * WEBHOOK_SECRET_PAYMENTS）。
+   */
+  webhookSecrets?: Partial<Record<"tiktok" | "youtube" | "instagram" | "payments", string>>;
+  /** Webhook 重放缓存（H-8：重放 → 401）。默认进程内实现；生产换 Redis。 */
+  webhookReplay?: WebhookReplayCache;
 }
 
 export function buildApiServer(opts: ApiServerOptions) {
   const app = Fastify({ logger: false });
+
+  // Webhook 入站必须对**原始字节**做 HMAC（DOC-07 §2.8）——默认 JSON 解析会破坏
+  // 字节保真。仅对 /api/v1/webhooks/* 保留 Buffer，其余路由行为不变。
+  app.addContentTypeParser("application/json", { parseAs: "buffer" }, (req, body, done) => {
+    const url = (req as unknown as { url?: string }).url ?? "";
+    if (url.startsWith("/api/v1/webhooks/")) {
+      done(null, body as Buffer);
+      return;
+    }
+    try {
+      done(null, JSON.parse((body as Buffer).toString("utf8")));
+    } catch (e) {
+      done(e as Error);
+    }
+  });
 
   app.setErrorHandler((rawErr, _req, reply) => {
     const err = rawErr as Error;
@@ -76,6 +104,81 @@ export function buildApiServer(opts: ApiServerOptions) {
   });
 
   app.get("/api/v1/healthz", async () => ({ code: "OK", data: { status: "up" } }));
+
+  // ---------------------------------------------------------------- Webhook 入站（DOC-07 §2.8 · H-8）
+  // 强制链：HMAC 验签 + 时间窗 ≤5min → 重放 401 → 幂等去重 → 立即 200 → 异步处理。
+  // 禁止在处理线程内做长耗时操作（骨架期处理 = 事件登记 + 指标，真实业务异步接续）。
+  const webhookReplay = opts.webhookReplay ?? new InMemoryWebhookReplayCache();
+  const webhookDedup = new Set<string>(); // 骨架期进程内事件去重；多副本换 Redis SETNX（同 H-7 模式）
+
+  const verifyWebhookOrThrow = async (schemeKey: "tiktok" | "youtube" | "instagram" | "payments", req: { headers: Record<string, unknown> }, rawBody: Buffer, platform: Platform | undefined) => {
+    const result = await verifyWebhookSignature(
+      schemeKey,
+      req.headers as Record<string, string | undefined>,
+      rawBody,
+      platform ? opts.webhookSecrets?.[platform] : opts.webhookSecrets?.payments,
+      { replay: webhookReplay }
+    );
+    if (!result.valid) {
+      throw new AppError("AUTH_UNAUTHORIZED", "webhook 验签失败: " + (result.reason ?? "unknown"), false);
+    }
+  };
+
+  const parseWebhookEventId = (rawBody: Buffer): string => {
+    let payload: unknown;
+    try {
+      payload = JSON.parse(rawBody.toString("utf8"));
+    } catch {
+      throw new AppError("VALIDATION_FAILED", "webhook 载荷不是合法 JSON", false);
+    }
+    const eventId = (payload as { event_id?: unknown })?.event_id;
+    if (typeof eventId !== "string" || eventId.length === 0) {
+      throw new AppError("VALIDATION_FAILED", "webhook 载荷缺少 event_id", false);
+    }
+    return eventId;
+  };
+
+  const webhookAck = (eventId: string, deduped: boolean) => ({
+    code: "OK",
+    data: { accepted: true, deduped, event_id: eventId } // WebhookCommentsAckSchema 形状
+  });
+
+  const handleWebhook = async (
+    schemeKey: "tiktok" | "youtube" | "instagram" | "payments",
+    metricTag: string,
+    req: { headers: Record<string, unknown> },
+    rawBody: Buffer
+  ) => {
+    await verifyWebhookOrThrow(schemeKey, req, rawBody, schemeKey === "payments" ? undefined : schemeKey);
+    const eventId = parseWebhookEventId(rawBody);
+    const dedupKey = metricTag + ":" + eventId;
+    const deduped = webhookDedup.has(dedupKey);
+    webhookDedup.add(dedupKey);
+    globalMetrics.inc(METRIC_NAMES.publishTaskTotal, { status: "webhook_" + metricTag });
+    return webhookAck(eventId, deduped);
+  };
+
+  const platformOf = (raw: unknown): "tiktok" | "youtube" | "instagram" => {
+    const p = String(raw);
+    if (p === "tiktok" || p === "youtube" || p === "instagram") return p;
+    throw new AppError("RESOURCE_NOT_FOUND", "未知平台 webhook 路径", false);
+  };
+
+  app.post("/api/v1/webhooks/:platform/comments", async (req) => {
+    const platform = platformOf((req.params as { platform: string }).platform);
+    return handleWebhook(platform, platform, req, req.body as Buffer);
+  });
+  app.post("/api/v1/webhooks/:platform/publish-status", async (req) => {
+    const platform = platformOf((req.params as { platform: string }).platform);
+    return handleWebhook(platform, platform, req, req.body as Buffer);
+  });
+  app.post("/api/v1/webhooks/payments/:provider", async (req) => {
+    const provider = String((req.params as { provider: string }).provider);
+    if (!/^[a-z0-9_-]{1,40}$/i.test(provider)) {
+      throw new AppError("VALIDATION_FAILED", "provider 格式非法", false);
+    }
+    return handleWebhook("payments", provider, req, req.body as Buffer);
+  });
 
   /**
    * internal.tenants.verify（契约 routes.ts:114，本实现补齐欠账）：
