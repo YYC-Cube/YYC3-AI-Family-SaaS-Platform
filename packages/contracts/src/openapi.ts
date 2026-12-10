@@ -1,9 +1,4 @@
 import { z } from "zod";
-import {
-  OpenAPIRegistry,
-  OpenApiGeneratorV31,
-  extendZodWithOpenApi
-} from "@asteasolutions/zod-to-openapi";
 import { ROUTES, type RouteDef } from "./routes";
 import { okEnvelope, errorEnvelope } from "./envelope";
 import { API_ERROR_CODES } from "./errors";
@@ -54,8 +49,6 @@ import {
 } from "./contracts-batch2";
 import { OAuthCallbackRequestSchema } from "./social";
 import { BestTimeResponseSchema } from "./analytics";
-
-extendZodWithOpenApi(z);
 
 interface RouteIo {
   status?: number;
@@ -130,7 +123,12 @@ export const CONTRACT_COVERAGE = {
 };
 
 export function buildOpenApiDocument() {
-  const registry = new OpenAPIRegistry();
+  // schema 组件收集：zod 4 原生 z.toJSONSchema(draft-2020-12) 转换。
+  // 历史（v7/zod-to-openapi）：裸 zod schema 被 JSON.stringify 进产物，泄漏 _def 内部
+  // 结构（冻结基线即存在的缺陷）；v9 的 registry.register 又依赖 extendZodWithOpenApi
+  // 的 prototype 挂载，在 pnpm ESM/CJS 双 zod 实例下失灵 —— 故改用原生转换 + $ref。
+  const schemas: Record<string, object> = {};
+  const refOf = (id: string) => ({ $ref: "#/components/schemas/" + id });
 
   const pathItems = new Map<string, Record<string, unknown>>();
 
@@ -140,16 +138,21 @@ export function buildOpenApiDocument() {
     const responses: Record<string, unknown> = {};
 
     if (io?.responseData) {
+      const id = "Ok_" + route.id;
+      schemas[id] = z.toJSONSchema(okEnvelope(io.responseData), { target: "draft-2020-12" });
       responses[String(status)] = {
         description: "成功响应（统一包络）",
-        content: { "application/json": { schema: okEnvelope(io.responseData) } }
+        content: { "application/json": { schema: refOf(id) } }
       };
     } else {
       responses[String(status)] = { description: "成功响应（契约待补：见 docs/07-api-routes.md §2）" };
     }
+    if (!schemas["ErrorEnvelope"]) {
+      schemas["ErrorEnvelope"] = z.toJSONSchema(errorEnvelope, { target: "draft-2020-12" });
+    }
     responses["4XX"] = {
       description: `业务错误。错误码见 docs/07-api-routes.md §4.3（共 ${API_ERROR_CODES.length} 个）`,
-      content: { "application/json": { schema: errorEnvelope } }
+      content: { "application/json": { schema: refOf("ErrorEnvelope") } }
     };
 
     const operation: Record<string, unknown> = {
@@ -162,9 +165,12 @@ export function buildOpenApiDocument() {
       "x-internal": route.internal
     };
     if (io?.requestBody) {
+      const id = "Req_" + route.id;
+      // 请求体按 input 语义（校验发生在入口）；响应按 output 语义
+      schemas[id] = z.toJSONSchema(io.requestBody, { target: "draft-2020-12", io: "input" });
       operation["requestBody"] = {
         required: true,
-        content: { "application/json": { schema: io.requestBody } }
+        content: { "application/json": { schema: refOf(id) } }
       };
     }
 
@@ -173,19 +179,18 @@ export function buildOpenApiDocument() {
     pathItems.set(route.path, item);
   }
 
-  const generator = new OpenApiGeneratorV31(registry.definitions);
-  const doc = generator.generateDocument({
+  const doc: Record<string, unknown> = {
     openapi: "3.1.0",
     info: {
       title: "YYC³ AI Family Agent · Public API",
       version: "1.0.0",
       description: "契约真相源为 packages/contracts；文档真相源为 docs/07-api-routes.md"
     },
-    servers: [{ url: "https://{tenantSlug}.app.example.com", variables: { tenantSlug: { default: "demo" } } }]
-  }) as unknown as Record<string, unknown>;
-
-  doc["paths"] = Object.fromEntries([...pathItems.entries()].sort((a, b) => a[0].localeCompare(b[0])));
-  doc["x-contract-coverage"] = CONTRACT_COVERAGE;
+    servers: [{ url: "https://{tenantSlug}.app.example.com", variables: { tenantSlug: { default: "demo" } } }],
+    components: { schemas },
+    paths: Object.fromEntries([...pathItems.entries()].sort((a, b) => a[0].localeCompare(b[0]))),
+    "x-contract-coverage": CONTRACT_COVERAGE
+  };
   return doc;
 }
 
