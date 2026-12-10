@@ -65,7 +65,8 @@ export class PublishService {
         const deferred: string[] = [];
         const enqueued: Array<{ taskId: string; platform: Platform }> = [];
 
-        await this.deps.repo.withTx(ctx.tenantId, async (tx) => {
+        try {
+          await this.deps.repo.withTx(ctx.tenantId, async (tx) => {
           for (const target of req.targets) {
             const sinceIso = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
             const used = await tx.countPublishesInWindow(ctx.tenantId, target.account_id, target.platform, sinceIso);
@@ -110,6 +111,23 @@ export class PublishService {
             enqueued.push({ taskId, platform: target.platform as Platform });
           }
         });
+        } catch (e) {
+          // 持久层幂等兜底（风险②缓解）：进程内 guard 只防同进程重放；多副本并发时
+          // 靠 schema 唯一索引 (tenant_id, idempotency_key) 的 P2002 冲突转为幂等重放
+          // —— 查回已建任务返回，与首个副本结果一致。内存实现无唯一约束，不会进入此分支。
+          const code = (e as { code?: string })?.code;
+          if (code === "P2002") {
+            const existing = await this.deps.repo.findByIdempotencyKey(ctx.tenantId, req.idempotency_key);
+            if (existing) {
+              return {
+                task_ids: [existing.taskId],
+                status: "pending" as const,
+                quota_precheck: []
+              };
+            }
+          }
+          throw e;
+        }
 
         // 事务提交成功后投递队列（冻结移交项 H-7）。fire-and-forget：入队失败不回滚
         // 业务（任务已在 outbox，可由运维重放），队列不可用时静默降级为骨架期行为；
