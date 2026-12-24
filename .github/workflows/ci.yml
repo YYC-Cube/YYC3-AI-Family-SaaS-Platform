@@ -16,6 +16,10 @@ jobs:
           node-version: 20
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: generate Prisma client
+        run: pnpm db:generate
+        env:
+          DATABASE_URL: postgresql://yyc3:yyc3_dev_only@127.0.0.1:55432/yyc3_platform
       # 对应 docs/02-开发/13-engineering-standards.md §4.2 的 CI 阶段
       - name: typecheck
         run: pnpm typecheck
