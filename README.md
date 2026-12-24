@@ -5,6 +5,20 @@
 <div align="center">
 
 # YYC³ AI Family Agent · 智能营销 SaaS 平台
+<!-- yyc3:standard-badges -->
+<p align="center">
+  <a href="https://github.com/YYC-Cube/YYC3-AI-Family-SaaS-Platform/actions/workflows/deploy-pages.yml"><img src="https://img.shields.io/github/actions/workflow/status/YYC-Cube/YYC3-AI-Family-SaaS-Platform/deploy-pages.yml?branch=main&style=flat-square&label=Pages" alt="Pages"></a>
+  <a href="https://family-saas.yyc3.top"><img src="https://img.shields.io/badge/site-family-saas.yyc3.top-00d4ff?style=flat-square&logo=githubpages&logoColor=white" alt="Live Site"></a>
+  <a href="https://github.com/YYC-Cube/YYC3-AI-Family-SaaS-Platform"><img src="https://img.shields.io/github/last-commit/YYC-Cube/YYC3-AI-Family-SaaS-Platform?style=flat-square" alt="Last Commit"></a>
+  <a href="https://github.com/YYC-Cube/YYC3-AI-Family-SaaS-Platform"><img src="https://img.shields.io/github/languages/top/YYC-Cube/YYC3-AI-Family-SaaS-Platform?style=flat-square" alt="Top Language"></a>
+  <a href="https://github.com/YYC-Cube/YYC3-AI-Family-SaaS-Platform"><img src="https://img.shields.io/github/repo-size/YYC-Cube/YYC3-AI-Family-SaaS-Platform?style=flat-square" alt="Repo Size"></a>
+  <img src="https://img.shields.io/badge/Fastify-000000?style=flat-square&logo=fastify&logoColor=white" alt="Fastify">
+  <img src="https://img.shields.io/badge/Prisma-2D3748?style=flat-square&logo=prisma&logoColor=white" alt="Prisma">
+  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/contributions-welcome-orange?style=flat-square" alt="Contributing"></a>
+  <a href="CODE_OF_CONDUCT.md"><img src="https://img.shields.io/badge/code_of_conduct-v2.1-red?style=flat-square" alt="Code of Conduct"></a>
+  <a href="SECURITY.md"><img src="https://img.shields.io/badge/security-policy-blueviolet?style=flat-square" alt="Security"></a>
+</p>
+
 
 > **_YanYuCloudCube_**
 > _言启象限 | 语枢未来_
@@ -265,6 +279,27 @@ flowchart LR
 
 ---
 
+<!-- yyc3:architecture -->
+## 🧭 图标可视化架构
+
+```text
+┌──────────────────────────────────────────────────────────────┐
+│  🌐 接入层          Web 前端 · 边缘网关（租户/限流/404）         │
+├──────────────────────────────────────────────────────────────┤
+│  🧩 业务服务层      apps/api（publish/social/signals/analytics） │
+│                     apps/gateway · Outbox Relay                │
+├──────────────────────────────────────────────────────────────┤
+│  ⚙️ 执行与 AI 层    apps/workers（发布/令牌/指标） · AI 服务     │
+├──────────────────────────────────────────────────────────────┤
+│  🗄️ 数据层          PostgreSQL + Prisma · Redis/BullMQ          │
+└──────────────────────────────────────────────────────────────┘
+```
+
+- **应用**：`apps/api`、`apps/gateway`、`apps/workers/*`。
+- **共享包**：`packages/contracts`、`tenant-context`、`publish-core` 等。
+- **数据**：PostgreSQL（Prisma）+ Redis（队列/锁）；完整文档见 `docs/00-总览` 至 `docs/10-附录`。
+
+
 ## 📚 文档导航
 
 文档中心入口：[**docs/README.md**](docs/README.md) · 全量索引：[**DOC-00 总索引**](docs/00-总览/00-INDEX.md)
@@ -377,6 +412,19 @@ flowchart LR
 
 ---
 
+<!-- yyc3:dev-docs -->
+## 📚 开发文档
+
+| 文档 | 说明 |
+| --- | --- |
+| [00-项目现状审核报告](docs/yyc3-top-20261224/00-项目现状审核报告.md) | 基线、文档/CI/安全现状审核 |
+| [01-任务规划与节点目标](docs/yyc3-top-20261224/01-任务规划与节点目标.md) | 目标、节点与验收标准 |
+| [02-执行日志与进度跟踪](docs/yyc3-top-20261224/02-执行日志与进度跟踪.md) | 实施记录与验证证据 |
+| [03-总结文档与状态同步](docs/yyc3-top-20261224/03-总结文档与状态同步.md) | 交付总结、残留与交接 |
+
+社区规范：[贡献指南](CONTRIBUTING.md) · [行为准则](CODE_OF_CONDUCT.md) · [安全政策](SECURITY.md) · [许可证](LICENSE)
+
+
 ## 📄 许可证
 
 本仓库继承上游 **YFPL-1.0（YanYuCloudCube AI-Family Public License）v1.1.0** 的**三轨许可**：
@@ -407,3 +455,10 @@ flowchart LR
 <sub>联系方式：<a href="mailto:admin@yanyucloud.com">admin@yanyucloud.com</a></sub>
 
 </div>
+
+---
+
+> ***YanYuCloudCube***
+> *言启象限 | 语枢未来*
+> *Words Initiate Quadrants, Language Serves as Core for Future*
+> *万象归元于云枢 | 深栈智启新纪元*
