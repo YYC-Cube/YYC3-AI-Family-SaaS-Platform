@@ -57,6 +57,8 @@ for (let i = 0; i < repoLines.length; i++) {
   const name = m[1] ?? "";
   const params = m[2] ?? "";
   if (name === "constructor" || name === "withTx") continue;
+  // Auth bootstrap: resolves the tenant for a userId before a tenant context exists.
+  if (name === "findTenantIdByUserId") continue;
   // 标注 @testonly 的调试辅助方法豁免（它们不参与业务查询）
   const isTestOnly = /@testonly/.test(repoLines[i - 1] ?? "");
   if (isTestOnly) continue;
